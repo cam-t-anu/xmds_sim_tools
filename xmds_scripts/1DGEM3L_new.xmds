@@ -363,7 +363,7 @@
                     dphi_gg_dt = -i*g*E*phi_ge + i*g*conj(E)*phi_ge + Gamma*phi_ee/2 + GammaC*(phi_ss-phi_gg);
                     dphi_ss_dt = -i*Omega_t*phi_es + i*conj(Omega_t)*phi_es + Gamma*phi_ee/2 + GammaC*(phi_gg-phi_ss);
                     dphi_ee_dt = 0; //i*g*E*phi_ge + i*Omega_t*phi_es - i*g*conj(E)*phi_ge - i*conj(Omega_t)*phi_es - Gamma*phi_ee;
-                    dphi_es_dt = i*conj(Omega_t)*(phi_ee-phi_ss) + i*g*conj(E)*phi_gs - (gamma_es - i*(Delta-(delta-AC_Stark_Shift)))*phi_es;
+                    dphi_es_dt = i*conj(Omega_t)*(phi_ee-phi_ss) - i*g*conj(E)*phi_gs - (gamma_es - i*(Delta-(delta-AC_Stark_Shift)))*phi_es;
                     dphi_ge_dt = i*g*E*(phi_gg-phi_ee) + i*Omega_t*phi_gs - (gamma_ge + i*Delta)*phi_ge;
                     dphi_gs_dt = i*conj(Omega_t)*phi_ge - i*g*E*phi_es - (gamma_gs+i*(delta-AC_Stark_Shift))*phi_gs;
                 ]]>
