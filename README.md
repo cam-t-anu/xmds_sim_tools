@@ -13,8 +13,8 @@ xmds_sim_tools/
 │   ├── sim_optimisation.py     # sim_Optimiser / sim_Optimisation_Sweeper: the optimisation loop
 │   ├── sim_optimiseN.py        # OptimiseN: N-dimensional fruit-fly optimiser
 │   ├── run_optimal_points.py   # CLI: rerun every point in an optimal_points.csv
-│   ├── gem_visualiser.py       # CLI: interactive viewer for GEM h5 output
-│   └── xmds_visualiser.py      # CLI: combined 1D/2D/3D viewer (profiles, z-t maps, cross-sections)
+│   └── gem_visualiser.py       # CLI: interactive viewer for GEM h5 output
+├── xmds_visualiser/            # browser-based viewer: one tab per demo layout (XML); see its README
 ├── xmds_scripts/               # example .xmds sims and the driver scripts that optimise them
 ├── pyproject.toml, setup.cfg, setup.py   # packaging
 └── README.md
@@ -26,14 +26,13 @@ Install the package in editable mode, so changes to the source take effect
 without reinstalling:
 
 ```bash
-pip install -e /path/to/xmds_sim_tools            # numpy, h5py, matplotlib, tornado
-pip install -e "/path/to/xmds_sim_tools[qt]"      # also PyQt5, for smoother native windows
+pip install -e /path/to/xmds_sim_tools            # numpy, h5py, matplotlib
 ```
 
 You also need `xmds2` on your `PATH` to compile and run simulations.
 
 If you can't or don't want to install it, add the repository root (the folder
-that *contains* `xmds_python_tools/`) to `PYTHONPATH` instead:
+that *contains* `xmds_python_tools/` and `xmds_visualiser/`) to `PYTHONPATH` instead:
 
 ```bash
 export PYTHONPATH=/path/to/xmds_sim_tools:$PYTHONPATH
@@ -64,7 +63,7 @@ installing as `python -m xmds_python_tools.<module>`.
 | `xmds-analyse [sim_dir] [--csv [file]]` | `python -m xmds_python_tools.analysis_sim_utils` | Compute efficiency for every h5 file in a directory |
 | `xmds-run-optimal-points [csv] --sim-dir ... --sim-name ...` | `python -m xmds_python_tools.run_optimal_points` | Rerun every point in an `optimal_points.csv` |
 | `xmds-gem-visualiser [file.h5]` | `python -m xmds_python_tools.gem_visualiser` | Interactive viewer for 1D/3D GEM output |
-| `xmds-visualiser [file.h5] [--prop x\|z]` | `python -m xmds_python_tools.xmds_visualiser` | Combined 1D/2D/3D viewer: profiles, in/out pulses, z-t maps per m_F level, transverse cross-sections, playback; `--web` for a browser view |
+| `xmds-visualiser LAYOUTS… \| FILE.h5` | `python -m xmds_visualiser` | Browser viewer for 1D/2D/3D runs: one tab per demo layout (XML) or an explorer tab per file; z–t maps, traces, profiles, cross-sections, sweeps, playback. See `xmds_visualiser/README.md` |
 | `xmds-optimiser-selftest` | `python -m xmds_python_tools.sim_optimiseN` | Run the optimiser on synthetic test functions |
 
 Use `--help` on any of them for the full list of options.

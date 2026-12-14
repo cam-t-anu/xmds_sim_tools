@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XMDS visualiser</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header id="topbar">
+  <nav id="tabs" role="tablist"></nav>
+  <div id="global-controls">
+    <button id="new-btn" title="Build a new demo layout">＋ New demo</button>
+    <button id="help-btn" title="Keyboard shortcuts (?)">?</button>
+    <button id="theme-btn" title="Light / dark theme">◐</button>
+    <button id="full-btn" title="Full screen (F)">⛶</button>
+  </div>
+</header>
+<main id="tab-host"></main>
+<div id="help" hidden>
+  <div class="help-box">
+    <h2>Keyboard</h2>
+    <table>
+      <tr><td>← / →</td><td>step time (Shift: ×10)</td></tr>
+      <tr><td>↑ / ↓</td><td>step z (Shift: ×10)</td></tr>
+      <tr><td>Space</td><td>play / pause</td></tr>
+      <tr><td>+ / −</td><td>playback speed</td></tr>
+      <tr><td>Home / End</td><td>first / last time</td></tr>
+      <tr><td>[ / ]</td><td>previous / next file in the first file selector</td></tr>
+      <tr><td>L</td><td>log / linear colour scales</td></tr>
+      <tr><td>M</td><td>cycle the m<sub>F</sub> level</td></tr>
+      <tr><td>PageUp / PageDown, 1–9</td><td>previous / next tab, or tab by number</td></tr>
+      <tr><td>F</td><td>full screen</td></tr>
+    </table>
+    <h2>Mouse</h2>
+    <p>Click a z–t map to jump to that time and position; click a time trace to set the time, a
+       z profile to set the position, and a sweep plot to choose that file.  Hover for values.
+       The ⤓ button on a panel saves it as a PNG.</p>
+    <h2>Layouts</h2>
+    <p><b>＋ New demo</b> opens the layout builder: browse to a folder, pick the runs to show, add
+       panels and arrange them; the preview updates as you go, and <b>Save</b> writes the layout as
+       XML next to the other demos.  <b>✎ Edit layout</b> on any demo opens it in the builder.</p>
+    <p class="muted">Close: Esc or click outside.</p>
+  </div>
+</div>
+<script src="/static/app.js"></script>
+<script src="/static/builder.js"></script>
+</body>
+</html>

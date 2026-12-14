@@ -16,7 +16,7 @@ sim_optimisation    sim_Optimiser / sim_Optimisation_Sweeper: the optimisation l
 sim_optimiseN       OptimiseN: N-dimensional fruit-fly optimiser
 run_optimal_points  CLI: rerun points from an optimal_points.csv
 gem_visualiser      CLI: interactive viewer for GEM h5 output (needs matplotlib)
-xmds_visualiser     CLI: combined 1D/2D/3D viewer with cross-sections (needs matplotlib)
+(the browser viewer is the separate xmds_visualiser package in this repository)
 """
 
 from .general_sim_utils import (
