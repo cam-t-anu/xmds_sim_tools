@@ -104,6 +104,7 @@ def test_edit_an_existing_demo(bpage, builder_server):
     # a broken XML edit is reported and nothing breaks
     xml = section(p, "XML")
     xml.locator("summary").click()
+    p.wait_for_function(f"() => document.querySelector('{B} textarea.b-xml').value.includes('</demo>')")
     good = xml.locator("textarea").input_value()
     xml.locator("textarea").fill(good.replace("</demo>", ""))
     xml.locator("button", has_text="Apply XML").click()
@@ -135,6 +136,7 @@ def test_rename_remove_and_revert(bpage, builder_server):
     assert not [s for s in st if s["err"]], st               # panels followed the rename
     xml = section(p, "XML")
     xml.locator("summary").click()
+    p.wait_for_function(f"() => document.querySelector('{B} textarea.b-xml').value.includes('</demo>')")
     assert f'source="{old}"' not in xml.locator("textarea").input_value()
     # removing a source used by panels removes them too (after confirming)
     section(p, "Files").locator(".b-card .b-x").first.click()

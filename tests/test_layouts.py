@@ -86,3 +86,13 @@ def test_explorer_layout_for_plain_files(synthetic):
     two = sorted(glob.glob(os.path.join(data, "twoD", "*.h5")))[:1]
     spec2 = explorer_spec(two, dims=2)
     assert any(p["type"] == "xsec" for r in spec2["rows"] for p in r["panels"])
+
+
+def test_fourier_panel_options(tmp_path):
+    ok = parse_layout_string('<demo><file id="a" path="x.h5"/><panel type="fourier" source="a" x-scale="0.03" x-offset="3"/></demo>',
+                             str(tmp_path))
+    p = ok["rows"][0]["panels"][0]
+    assert (p["xscale"], p["xoffset"], p["z"], p["show_input"]) == (0.03, 3.0, "in", True)
+    with pytest.raises(LayoutError, match="both x-scale and x-offset"):
+        parse_layout_string('<demo><file id="a" path="x.h5"/><panel type="fourier" source="a" x-scale="0.03"/></demo>',
+                            str(tmp_path))

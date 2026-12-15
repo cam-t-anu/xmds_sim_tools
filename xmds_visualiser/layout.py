@@ -31,6 +31,7 @@ import os
 import glob as globmod
 import hashlib
 import re
+import copy
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
 
@@ -44,6 +45,7 @@ PANEL_TYPES = {
     "profile":    ("E2", True),
     "transverse": ("Eabs", True),
     "sweep":      (None, True),
+    "fourier":    (None, False),
     "text":       (None, False),
 }
 Z_WORDS = ("in", "out", "cursor")
@@ -285,6 +287,18 @@ def _parse_panel(el, xml_path, sources, errors):
     if ptype == "text":
         p["html"] = _inner_html(el)
         return p
+    if ptype == "fourier":
+        src = el.get("source")
+        if not src or src not in sources:
+            raise LayoutError(f"{_where(el, xml_path)}: source {src!r} is not a <file> or <fileset> id")
+        p["source"] = src
+        p["z"] = _z_attr(el, xml_path, "in")
+        p["xscale"] = _float(el, "x-scale", xml_path)          # µs per MHz; None = fit automatically
+        p["xoffset"] = _float(el, "x-offset", xml_path)        # µs
+        if (p["xscale"] is None) != (p["xoffset"] is None):
+            raise LayoutError(f"{_where(el, xml_path)}: give both x-scale and x-offset, or neither (automatic)")
+        p["show_input"] = el.get("show-input", "true").lower() not in ("0", "false", "no")
+        return p
     if ptype in ("zt", "xsec"):
         src = el.get("source")
         if not src or src not in sources:
@@ -501,12 +515,21 @@ def layout_for_saving(text, save_path, base_dir=None):
                 shared = os.path.commonpath([full, base])
                 keep_abs = shared == os.path.dirname(shared)
                 el.set(attr, full if keep_abs else os.path.relpath(full, base).replace(os.sep, "/"))
+    # HTML inside descriptions and text panels is kept exactly as written
+    html_els = [el for el in root.iter() if el.tag == "description" or (el.tag == "panel" and el.get("type") == "text")]
+    inside = {id(d) for el in html_els for d in el.iter() if d is not el}
+    saved = [(el, el.text, [copy.deepcopy(c) for c in el]) for el in html_els]
     for el in root.iter():                         # drop indentation from earlier saves
-        if isinstance(el.tag, str) and len(el) and (el.text or "").strip() == "":
+        if id(el) in inside:
+            continue
+        if isinstance(el.tag, str) and len(el) and (el.text or "").strip() == "" and el not in html_els:
             el.text = None
         if (el.tail or "").strip() == "":
             el.tail = None
     ET.indent(root, space="  ")
+    for el, inner_text, kids in saved:
+        el.text = inner_text
+        el[:] = kids
     head = text[:text.find("<demo")] if "<demo" in text else ""
     comments = "".join(c + "\n" for c in re.findall(r"<!--.*?-->", head, re.S))   # notes above <demo>
     return '<?xml version="1.0" encoding="utf-8"?>\n' + comments + ET.tostring(root, encoding="unicode") + "\n"

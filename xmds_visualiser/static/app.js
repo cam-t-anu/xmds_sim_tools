@@ -348,8 +348,10 @@ class Plot {
     ctx.stroke();
     ctx.font = "12px system-ui, sans-serif";
     if (xlabel) { ctx.textBaseline = "bottom"; richText(ctx, xlabel, r.x + r.w / 2, this.h - 4, "center"); }
-    if (ylabel) {
+    if (ylabel) {                          // shrink a label that is longer than its axis
       ctx.save(); ctx.translate(12, r.y + r.h / 2); ctx.rotate(-Math.PI / 2);
+      const w = richText(ctx, ylabel, 0, 0, "center", true);
+      if (w > r.h) ctx.font = `${Math.max(8, 12 * r.h / w).toFixed(1)}px system-ui, sans-serif`;
       ctx.textBaseline = "middle"; richText(ctx, ylabel, 0, 0, "center"); ctx.restore();
     }
     ctx.restore();
@@ -854,14 +856,24 @@ class TransversePanel extends Panel {
     this.message(lines.some(L => L.meta.dim > 1) ? "loading… (a 2D/3D run's first load averages over the transverse plane)" : "loading…");
     await Promise.all(lines.map(L => this.fetchLine(L, true)));
     if (gen !== this.gen) return;
-    const integ = lines.some(L => L.spec.t === "integrate");
-    const q0 = lines[0].q;
-    this.ylabel = (integ ? (q0.kind === "phase" ? `arg ∫E dt − peak (rad)` : `∫ ${q0.symbol} dt`) : q0.symbol)
-      + (lines.some(L => L.spec.normalise === "peak") ? " / peak" : "");
-    const w = lines.find(L => L.window);
+    const integ = lines.filter(L => L.spec.t === "integrate"), allInteg = integ.length === lines.length;
+    const q0 = lines[0].q, sameQ = new Set(lines.map(L => L.spec.quantity)).size === 1;
+    const allPeak = lines.every(L => L.spec.normalise === "peak");
+    if (sameQ) {
+      this.ylabel = (allInteg ? (q0.kind === "phase" ? `arg ∫E dt − peak (rad)` : `∫ ${q0.symbol} dt`)
+                              : (q0.kind === "phase" ? `${q0.symbol} − peak (rad)` : q0.symbol))
+        + (lines.some(L => L.spec.normalise === "peak") ? " / peak" : "");
+    } else {
+      this.ylabel = allPeak ? "each / its peak" : "(arb.)";
+    }
+    const win = L => L.window ? `t = ${L.window.split(",").map(v => fmt(+v, 3)).join("–")} µs` : "";
     const zname = z => z === "in" ? "input face" : z === "out" ? "output face" : z === "cursor" ? "z cursor" : `z = ${z} mm`;
-    this.setTitle(this.spec.title || `${q0.label} across the beam, ${zname(lines[0].spec.z)}`,
-      integ && w ? `integrated over t = ${w.window.replace(",", "–")} µs` : "");
+    // the integration window, credited to the lines that are integrated
+    // the integration window: in the subtitle if every line is integrated, else in the footer
+    // against the lines that are
+    const sub = allInteg && integ[0].window ? `∫ over ${win(integ[0])}` : "";
+    this.integNote = !allInteg ? integ.filter(L => L.window).map(L => `${L.label}: integrated over ${win(L)}`).join("; ") : "";
+    this.setTitle(this.spec.title || `${q0.label}, ${zname(lines[0].spec.z)}`, sub);
   }
   zIndex(L) {
     const z = L.spec.z, n = L.meta.z.length;
@@ -915,7 +927,10 @@ class TransversePanel extends Panel {
     }
     p.legend(th, this.lines.length > 1 ? this.lines.map(L => ({ label: L.label, color: L.color, dash: L.spec.dash })) : [], drawn);
     const cur = this.lines.find(L => L.spec.t === "cursor");
-    if (cur) this.footer(`t = ${fmt(cur.meta.t[nearestIndex(cur.meta.t, this.tab.t)])} µs`);
+    const parts = [];
+    if (cur) parts.push(`t = ${fmt(cur.meta.t[nearestIndex(cur.meta.t, this.tab.t)])} µs`);
+    if (this.integNote) parts.push(this.integNote);
+    this.footer(parts.join("   "));
   }
   onTZ(dt, dz) {
     if (!this.ready) return;
@@ -989,9 +1004,12 @@ class SweepPanel extends Panel {
       if (!isFinite(S.xs[i])) continue;
       ctx.save(); ctx.strokeStyle = th.text; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(p.X(S.xs[i]), p.Y(isFinite(S.ys[i]) ? S.ys[i] : 0), 7, 0, 2 * Math.PI); ctx.stroke(); ctx.restore();
-      parts.push(`${S.label}: ${this.spec.xlabel} = ${fmt(S.xs[i])}, ${this.spec.ylabel} = ${fmt(S.ys[i], 3)}`);
+      parts.push({ x: S.xs[i], text: `${S.label} ${fmt(S.ys[i], 3)}` });
     }
-    this.footer(parts.join("   "));
+    // "Δ/2π (MHz) = 172.5: increasing 0.787, decreasing 0.317"
+    const xs = [...new Set(parts.map(q => fmt(q.x)))];
+    this.footer(xs.length === 1 ? `${this.spec.xlabel} = ${xs[0]}: ${parts.map(q => q.text).join(", ")}`
+                                : parts.map(q => `${q.text} at ${fmt(q.x)}`).join(", "));
   }
   onSelect() { if (this.ready) this.drawOverlay(); }
   onClick(x, y) {
@@ -1004,6 +1022,127 @@ class SweepPanel extends Panel {
     if (best) this.tab.select(best.S.spec.source, best.i);
   }
   sources() { return []; }                         // never reloads on a selection change
+}
+
+/* in-place radix-2 FFT of (re, im); length a power of two */
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
+  }
+}
+
+/* The Fourier property of GEM-EIT / EIT-GEM: the recalled pulse's shape in time against the
+   input pulse's spectrum (an FFT computed here), mapped onto the time axis by t = f·x-scale + x-offset
+   (from the layout, or fitted: centre and width matched to the recalled pulse, sign by best overlap). */
+class FourierPanel extends Panel {
+  async load(gen) {
+    const s = this.spec;
+    const { key, meta } = this.fileFor(s.source, null);
+    const [R, I, E2] = await Promise.all(["ER", "EI", "E2"].map(q => once(this.ztURL(key, q, "+1"))));
+    if (gen !== this.gen) return;
+    if (meta.dim > 1) this.message("(2D/3D: using the transverse average of E)");
+    Object.assign(this, { meta, R, I, E2 });
+    this.compute();
+    this.setTitle(s.title || "Recalled pulse vs input spectrum", this.tab.memberLabel(s.source));
+  }
+  zi() {
+    const z = this.spec.z, n = this.meta.z.length;
+    return z === "in" ? 0 : z === "out" ? n - 1 : nearestIndex(this.meta.z, z === "cursor" ? this.tab.z : z);
+  }
+  compute() {
+    const m = this.meta, nt = m.t.length, nz = this.R.shape[1], zi = this.zi();
+    const dt = (m.t[nt - 1] - m.t[0]) / (nt - 1);                       // µs
+    let n = 1; while (n < 2 * nt) n <<= 1;                                // zero-padded for a smooth spectrum
+    const re = new Float64Array(n), im = new Float64Array(n);
+    for (let i = 0; i < nt; i++) { re[i] = this.R.data[i * nz + zi]; im[i] = this.I.data[i * nz + zi]; }
+    fft(re, im);
+    const f = new Float64Array(n), P = new Float64Array(n);
+    let pk = 0;
+    for (let k = 0; k < n; k++) {                                         // fftshift; frequency in MHz
+      const src = (k + n / 2) % n;
+      f[k] = (k - n / 2) / (n * dt);
+      P[k] = re[src] * re[src] + im[src] * im[src];
+      if (P[k] > pk) pk = P[k];
+    }
+    for (let k = 0; k < n; k++) P[k] /= pk || 1;
+    const col = (j) => { const a = new Float64Array(nt); for (let i = 0; i < nt; i++) a[i] = this.E2.data[i * nz + j]; return a; };
+    const inp = col(0), out = col(nz - 1);
+    const norm = a => { let mx = 0; for (const v of a) if (v > mx) mx = v; return a.map(v => v / (mx || 1)); };
+    // the recalled pulse: after the input has gone (first drop below 1% after its peak)
+    let ip = 0; for (let i = 1; i < nt; i++) if (inp[i] > inp[ip]) ip = i;
+    let iEnd = ip; while (iEnd < nt - 1 && inp[iEnd] > 0.01 * inp[ip]) iEnd++;
+    const outRec = out.map((v, i) => (i > iEnd ? v : 0));
+    this.inp = norm(inp); this.out = norm(outRec); this.f = f; this.P = P;
+    let a = this.spec.xscale, b = this.spec.xoffset, fitted = false;
+    if (a == null) {
+      const mom = (x, w) => { let s0 = 0, s1 = 0, s2 = 0; for (let i = 0; i < x.length; i++) { s0 += w[i]; s1 += w[i] * x[i]; s2 += w[i] * x[i] * x[i]; }
+                              const mu = s1 / (s0 || 1); return [mu, Math.sqrt(Math.max(1e-30, s2 / (s0 || 1) - mu * mu))]; };
+      const [mo, so] = mom(m.t, this.out), [ms, ss] = mom(f, P);
+      let best = null;
+      for (const sign of [1, -1]) {
+        const aa = sign * so / ss, bb = mo - aa * ms;
+        let err = 0;                                                       // compare on the time grid
+        for (let i = iEnd + 1; i < nt; i++) {
+          const fq = (m.t[i] - bb) / aa, kf = (fq + 1 / (2 * dt)) * n * dt;
+          const k = Math.round(kf), sp = k >= 0 && k < n ? P[k] : 0;
+          err += (sp - this.out[i]) ** 2;
+        }
+        if (!best || err < best.err) best = { err, a: aa, b: bb };
+      }
+      a = best.a; b = best.b; fitted = true;
+    }
+    this.map = { a, b, fitted };
+    this.specT = Array.from(f, v => v * a + b);
+  }
+  draw() {
+    const th = theme(), p = this.plot, m = this.meta;
+    p.cbar = false;
+    p.clear(th);
+    p.setX(m.t[0], m.t[m.t.length - 1]);
+    p.setY(0, 1.1);
+    p.axes(th, "t (µs)", "each / its peak");
+    const items = [];
+    if (this.spec.show_input) { p.line(m.t, this.inp, "#9a9a9a", 1.2); items.push({ label: "input |E|²", color: "#9a9a9a" }); }
+    p.line(m.t, this.out, "#ff7f0e", 1.8); items.push({ label: "recalled |E|²", color: "#ff7f0e" });
+    // blue: complementary to the orange pulse, lighter on the dark theme so it stands out on both
+    const specColour = document.documentElement.dataset.theme === "dark" ? "#6ea8ff" : "#1f5fbf";
+    p.line(this.specT, this.P, specColour, 1.8, true);
+    items.push({ label: `input spectrum |FT E|²${this.spec.z === "in" ? "" : " (at z)"}`, color: specColour, dash: true });
+    p.legend(th, items, [[m.t, this.out], [this.specT, this.P]]);
+    const { a, b, fitted } = this.map;
+    this.footer(`spectrum mapped by t = f × ${fmt(a, 3)} µs/MHz + ${fmt(b, 4)} µs${fitted ? " (fitted)" : ""}`);
+    this.drawOverlay();
+  }
+  drawOverlay() {
+    const th = theme(), p = this.plot;
+    p.ctx("overlay").clearRect(0, 0, p.w, p.h);
+    p.cursor(th, "x", this.tab.t, th.t);
+  }
+  onTZ(dt, dz) {
+    if (!this.ready) return;
+    if (dz && this.spec.z === "cursor") { this.compute(); this.draw(); } else this.drawOverlay();
+  }
+  onClick(x) { this.tab.setT(this.plot.invX(x)); }
+  onHover(x) {
+    const t = this.plot.invX(x), { a, b } = this.map;
+    this.hoverText(`t = ${fmt(t)} µs  ↔  f = ${fmt((t - b) / a, 3)} MHz`);
+  }
 }
 
 class TextPanel extends Panel {
@@ -1021,7 +1160,7 @@ class TextPanel extends Panel {
 }
 
 const PANELS = { zt: ZTPanel, trace: TracePanel, profile: ProfilePanel, xsec: XsecPanel,
-                 transverse: TransversePanel, sweep: SweepPanel, text: TextPanel };
+                 transverse: TransversePanel, sweep: SweepPanel, fourier: FourierPanel, text: TextPanel };
 
 // ───────────────────────────── a tab (one demo) ─────────────────────────────
 

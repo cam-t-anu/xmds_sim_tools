@@ -107,6 +107,11 @@ def make_dataset(root):
     <panel type="sweep" x="De" in-end="1.6" out-start="2.6"><series source="runs" label="fixed windows"/></panel>
     <panel type="text" title="Notes">Some <b>HTML</b> text.</panel>
   </row>
+  <row>
+    <panel type="fourier" source="runs" title="Fourier, fitted"/>
+    <panel type="fourier" source="first" title="Fourier, fixed mapping" x-scale="0.03" x-offset="3.0" show-input="false"/>
+    <panel type="fourier" source="runs" z="cursor" title="Fourier at the z cursor"/>
+  </row>
 </demo>
 ''')
     with open(os.path.join(lay, "02_synthetic_2d.xml"), "w") as fh:

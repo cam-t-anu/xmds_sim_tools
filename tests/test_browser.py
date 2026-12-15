@@ -190,3 +190,32 @@ def test_page_recovers_when_the_server_restarts(start_server, browser, layouts):
     assert not real, real
     s2.check_healthy()
     pg.close()
+
+
+def test_panel_titles_fit(browser, server):
+    """No panel title or subtitle is cut off on a projector-sized window (they wrap instead),
+    and at 1600x900 every header fits on one line."""
+    from conftest import Page
+    js = """() => [...document.querySelectorAll('#tab-host > .tab:not([hidden]) .panel header')].flatMap(h =>
+        ['.title', '.sub'].map(s => h.querySelector(s)).filter(e => e && e.textContent && e.scrollWidth > e.clientWidth + 1)
+          .map(e => e.textContent))"""
+    for w, h in [(1280, 720), (1600, 900)]:
+        pg = Page(browser, server.url + "/", width=w, height=h)
+        cut = []
+        for i in range(pg.tab_count()):
+            pg.open_tab(i)
+            cut += [f"tab {i + 1}: {t!r}" for t in pg.page.evaluate(js)]
+        assert not cut, f"{w}x{h}: cut off: {cut}"
+        pg.close()
+    pg = Page(browser, server.url + "/", width=1600, height=900)
+    wrapped = []
+    for i in range(pg.tab_count()):
+        pg.open_tab(i)
+        wrapped += [f"tab {i + 1}: {t!r}" for t in pg.page.evaluate("""() =>
+            [...document.querySelectorAll('#tab-host > .tab:not([hidden]) .panel header')]
+              .filter(h => h.querySelector('.title').getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(h).lineHeight)
+                        || (h.querySelector('.sub').textContent && h.querySelector('.sub').getBoundingClientRect().top
+                            > h.querySelector('.title').getBoundingClientRect().top + 2))
+              .map(h => h.textContent.trim())""")]
+    assert not wrapped, f"1600x900: headers on two lines (shorten the title): {wrapped}"
+    pg.close()

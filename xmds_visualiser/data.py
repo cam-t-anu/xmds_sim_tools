@@ -74,7 +74,8 @@ def quantity_info(q):
     src, op = QUANTITIES[q]
     if src in REAL_FIELDS:
         _ds, label, cmap, kind = REAL_FIELDS[src]
-        return dict(label=label, symbol=label.lower(), kind=kind, cmap=cmap, src=src, op=op)
+        symbol = {"grad": "δ", "detuning": "Δ"}.get(src, label.lower())       # short, for axis labels
+        return dict(label=label, symbol=symbol, kind=kind, cmap=cmap, src=src, op=op)
     s = _SYM[src]
     symbol = {"abs2": f"|{s}|²", "abs": f"|{s}|", "phase": f"arg {s}",
               "re": f"Re {s}", "im": f"Im {s}"}[op]
@@ -480,8 +481,10 @@ class SimData:
     def transverse(self, q, level, zi, ti=None, t_window=None):
         """The quantity along the (first) transverse axis at z index zi: at one time ti,
         or integrated over t_window = (t0_us, t1_us).  Integration sums op(field) over
-        time for magnitudes/components, and takes the phase of the summed field for
-        phases (arg ∫E dt).  3D runs use the line through the centre of the other axis."""
+        time for magnitudes/components; for phases it gives arg ∫E dt.  Phases (at one time
+        or integrated) are relative to their value at the amplitude peak, unwrapped, and
+        blank below 5% of the peak amplitude.  3D runs use the line through the centre of
+        the other axis."""
         if self.dim < 2:
             raise DataError("transverse profiles need a 2D or 3D run")
         base, op = self._base(q, level)
@@ -491,7 +494,10 @@ class SimData:
         pick = (lambda a: a[..., zi, :]) if self.dim == 2 else (lambda a: a[..., zi, :, mid])
         if t_window is None:
             ti = self._check_tz(ti, 0)[0]
-            return self._apply(op, [pick(self.frame(n, ti)) for n in names])
+            parts = [pick(self.frame(n, ti)) for n in names]
+            if op == "phase":                      # same convention as the integrated phase
+                return self._relative_phase(parts[0] + 1j * parts[1])
+            return self._apply(op, parts)
         t_us = self.t * 1e6
         i0 = int(np.searchsorted(t_us, t_window[0], side="left"))
         i1 = int(np.searchsorted(t_us, t_window[1], side="right"))

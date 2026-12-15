@@ -63,10 +63,15 @@ select { background: var(--widget); border: 1px solid var(--border); border-radi
   background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
   display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
 }
-.panel header { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px 0; font-size: 13px; }
-.panel header .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.panel header .sub { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
-.panel header button { padding: 0 6px; font-size: 12px; opacity: 0.55; }
+/* title first; the subtitle sits beside it if it fits, else on its own line; nothing is cut
+   unless a single word is wider than the panel */
+.panel header {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 0;
+  padding: 4px 30px 0 8px; font-size: 13px; position: relative; line-height: 1.3;
+}
+.panel header .title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.panel header .sub { color: var(--muted); flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.panel header button { padding: 0 6px; font-size: 12px; opacity: 0.55; position: absolute; top: 3px; right: 4px; }
 .panel header button:hover { opacity: 1; }
 .panel .body { flex: 1; min-height: 0; position: relative; }
 .panel .body canvas { position: absolute; left: 0; top: 0; }

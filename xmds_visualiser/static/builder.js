@@ -170,9 +170,15 @@ class BuilderTab {
     } }, options.map(([v, lab]) => h("option", { value: v, selected: v === cur }, lab)));
     return sel;
   }
-  check(el, attr) {
-    return h("input", { type: "checkbox", checked: xGet(el, attr) === "true",
-      onchange: e => { xSet(el, attr, e.target.checked ? "true" : null); this.touch(false); } });
+  /* defaultOn: the attribute means "on" when absent, so unticking writes "false" */
+  check(el, attr, defaultOn = false) {
+    const on = defaultOn ? xGet(el, attr) !== "false" : xGet(el, attr) === "true";
+    return h("input", { type: "checkbox", checked: on,
+      onchange: e => {
+        const v = e.target.checked;
+        xSet(el, attr, defaultOn ? (v ? null : "false") : (v ? "true" : null));
+        this.touch(false);
+      } });
   }
   section(key, title, ...content) {
     const d = h("details", { class: "b-sec", open: this.open[key] !== false }, h("summary", {}, title), ...content);
@@ -456,9 +462,10 @@ class BuilderTab {
   convertType(p, nt) {
     const ot = p.getAttribute("type");
     const first = xKids(p, "line")[0] || xKids(p, "series")[0];
-    if ((nt === "zt" || nt === "xsec") && first) {
+    if ((nt === "zt" || nt === "xsec" || nt === "fourier") && first) {
       for (const a of ["source", "quantity", "level"]) if (first.hasAttribute(a)) p.setAttribute(a, first.getAttribute(a));
     }
+    if (nt === "fourier") { p.removeAttribute("quantity"); p.removeAttribute("level"); }
     if (!(LINE_TYPES.has(ot) && LINE_TYPES.has(nt))) for (const c of [...p.children]) c.remove();
     if (nt === "text") { for (const a of ["source", "quantity", "level"]) p.removeAttribute(a); }
     if (nt === "sweep") {
@@ -469,7 +476,7 @@ class BuilderTab {
       if (src) { const s = this.doc.createElement("series"); s.setAttribute("source", src); p.appendChild(s); }
       if (!p.hasAttribute("x")) { const prm = this.paramsOf(src)[0]; if (prm) p.setAttribute("x", prm); }
     }
-    if ((nt === "zt" || nt === "xsec" || LINE_TYPES.has(nt)) && !p.hasAttribute("source") && !first && this.sourceIds()[0])
+    if ((nt === "zt" || nt === "xsec" || nt === "fourier" || LINE_TYPES.has(nt)) && !p.hasAttribute("source") && !first && this.sourceIds()[0])
       p.setAttribute("source", this.sourceIds()[0]);
     if ((nt === "zt" || nt === "xsec") && !p.hasAttribute("quantity")) p.setAttribute("quantity", this.schema.panel_types[nt].quantity);
     p.setAttribute("type", nt);
@@ -520,6 +527,14 @@ class BuilderTab {
           this.field("Input ends (µs)", this.num(p, "in-end", { placeholder: "auto" }), "fixed efficiency window; empty = auto-detect"),
           this.field("Output starts (µs)", this.num(p, "out-start", { placeholder: "auto" }), "fixed efficiency window; empty = auto-detect")),
         this.seriesEditor(p)];
+    } else if (t === "fourier") {
+      specific = [
+        this.field("Source", this.choose(p, "source", srcOpts(false), { dropDefault: false })),
+        h("div", { class: "b-grid2" },
+          this.field("Spectrum at z", this.text(p, "z", { placeholder: "in", list: this.zList.id }), "where the input's spectrum is taken"),
+          this.field("Show input", this.check(p, "show-input", true)),
+          this.field("x-scale (µs/MHz)", this.num(p, "x-scale", { placeholder: "fit" }), "t = f × x-scale + x-offset; leave both empty to fit automatically"),
+          this.field("x-offset (µs)", this.num(p, "x-offset", { placeholder: "fit" })))];
     } else if (t === "text") {
       const area = h("textarea", { rows: 5, placeholder: "HTML allowed" }, innerXML(p));
       area.addEventListener("input", () => { setInnerXML(p, area.value); this.touch(false); });
